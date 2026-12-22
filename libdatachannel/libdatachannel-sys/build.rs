@@ -151,6 +151,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // search path, including the pkg-config hints FindMbedTLS falls back on,
         // which on a machine with several Mbed TLS installs can point elsewhere.
         cmake.define("MbedTLS_ROOT", prefix);
+        // (Built for a phone, CMake looks for libraries in the phone's SDK
+        // alone unless told otherwise.)
+        for kind in ["INCLUDE", "LIBRARY", "PACKAGE"] {
+            cmake.define(format!("CMAKE_FIND_ROOT_PATH_MODE_{kind}"), "BOTH");
+        }
     }
 
     cmake.build();
