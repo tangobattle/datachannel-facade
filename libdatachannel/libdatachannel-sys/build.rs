@@ -114,6 +114,25 @@ fn mbedtls_prefix(_out_dir: &str) -> Result<Option<std::path::PathBuf>, Box<dyn 
     Ok(std::env::var_os("MBEDTLS_DIR").map(std::path::PathBuf::from))
 }
 
+/// The NDK's headers, for bindgen to read on Android: it would read this
+/// computer's.
+fn android_sysroot() -> Vec<String> {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("android") {
+        return vec![];
+    }
+    println!("cargo:rerun-if-env-changed=ANDROID_NDK_HOME");
+    let ndk = std::env::var("ANDROID_NDK_HOME").expect("set ANDROID_NDK_HOME to the NDK to build for Android");
+    // (One folder, named for the computer the NDK runs on.)
+    let host = std::fs::read_dir(std::path::Path::new(&ndk).join("toolchains/llvm/prebuilt"))
+        .expect("the NDK has its toolchain")
+        .find_map(|e| e.ok().map(|e| e.path()).filter(|p| p.join("sysroot").is_dir()))
+        .expect("the NDK's toolchain has a sysroot");
+    vec![
+        format!("--sysroot={}", host.join("sysroot").display()),
+        "--target=aarch64-linux-android26".to_owned(),
+    ]
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out_dir = std::env::var("OUT_DIR").unwrap();
 
@@ -177,6 +196,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     link_mbedtls(mbedtls_prefix.as_deref(), &out_dir)?;
 
     let bindings = bindgen::Builder::default()
+        .clang_args(android_sysroot())
         .header("libdatachannel/include/rtc/rtc.h")
         .generate()?;
 
